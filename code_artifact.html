@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>暗夜倖存者 - 極限割草 Roguelike</title>
+    <!-- 引入 Tailwind CSS 建立現代化美觀 UI -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 FontAwesome 圖標 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #0b0f19;
+            user-select: none;
+            touch-action: none;
+            font-family: system-ui, -apple-system, sans-serif;
+        }
+        canvas {
+            display: block;
+            image-rendering: pixelated;
+        }
+        /* 隱藏滾動條 */
+        ::-webkit-scrollbar {
+            display: none;
+        }
+    </style>
+</head>
+<body class="relative w-screen h-screen flex items-center justify-center">
+
+    <!-- 遊戲 Canvas 畫布 -->
+    <canvas id="gameCanvas" class="absolute inset-0 w-full h-full"></canvas>
+
+    <!-- 頂部 HUD (UI 資訊面板) -->
+    <div id="hud" class="absolute top-0 left-0 right-0 p-4 flex flex-col gap-2 pointer-events-none z-10 hidden">
+        <!-- 經驗值條 -->
+        <div class="w-full bg-gray-800/80 rounded-full h-4 overflow-hidden border border-gray-700/50 backdrop-blur-sm">
+            <div id="xpBar" class="bg-gradient-to-r from-emerald-400 to-teal-500 h-full w-0 transition-all duration-100 shadow-[0_0_8px_rgba(52,211,153,0.5)]"></div>
+        </div>
+        <!-- 數值顯示 -->
+        <div class="flex justify-between items-center text-white px-2">
+            <div class="flex items-center gap-4">
+                <span class="bg-emerald-600/80 border border-emerald-500 px-3 py-1 rounded-md text-xs font-bold tracking-wider uppercase">
+                    LV. <span id="levelVal">1</span>
+                </span>
+                <span class="text-sm font-semibold tracking-wide text-gray-300">
+                    擊殺數: <span id="killVal" class="text-white font-black">0</span>
+                </span>
+            </div>
+            <!-- 計時器 -->
+            <div id="timerVal" class="text-xl font-mono font-bold bg-gray-900/80 border border-gray-700/50 px-4 py-1 rounded-full tracking-wider text-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.1)]">
+                00:00
+            </div>
+            <!-- 生命值條 -->
+            <div class="flex items-center gap-2 w-48 justify-end">
+                <i class="fa-solid fa-heart text-red-500 text-sm animate-pulse"></i>
+                <div class="w-32 bg-gray-800/80 rounded-full h-3 overflow-hidden border border-gray-700/50">
+                    <div id="hpBar" class="bg-gradient-to-r from-red-500 to-rose-600 h-full w-full transition-all duration-100"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Boss 出現警告橫幅 -->
+    <div id="bossWarning" class="absolute top-24 left-1/2 -translate-x-1/2 bg-red-600/95 border-2 border-red-500 text-white font-black px-6 py-3 rounded-xl shadow-[0_0_20px_rgba(239,68,68,0.6)] tracking-widest text-lg items-center gap-3 animate-bounce hidden z-10">
+        <i class="fa-solid fa-triangle-exclamation text-xl animate-pulse text-yellow-300"></i>
+        <span>警告：強敵首領已降臨！</span>
+    </div>
+
+    <!-- 1. 主選單 (Start Menu) -->
+    <div id="startScreen" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/90 z-20 px-4">
+        <div class="max-w-md w-full text-center bg-slate-900/60 p-8 rounded-2xl border border-slate-800 shadow-2xl backdrop-blur-md">
+            <h1 class="text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-red-500 via-orange-400 to-amber-400 mb-2 tracking-wider drop-shadow-lg">
+                暗夜倖存者
+            </h1>
+            <p class="text-slate-400 mb-8 text-sm">在這個被詛咒的黑夜，你能活過 10 分鐘嗎？</p>
+            
+            <div class="space-y-4 mb-8 text-left text-xs text-slate-300 bg-slate-950/50 p-4 rounded-xl border border-slate-800">
+                <p class="font-bold text-amber-400 mb-2"><i class="fa-solid fa-circle-info mr-2"></i>遊戲玩法：</p>
+                <p>• <span class="text-white font-semibold">移動：</span>電腦使用 <b>W, A, S, D</b> 或方向鍵，手機使用螢幕<b>虛擬搖桿</b>。</p>
+                <p>• <span class="text-white font-semibold">攻擊：</span>全自動發射！專心走位並收集掉落的經驗寶石升級。</p>
+                <p>• <span class="text-white font-semibold">升級：</span>每次升級可自由挑選強力裝備，構築你的割草流派！</p>
+                <p>• <span class="text-rose-400 font-bold">挑戰：</span>每過 <span class="underline">20 秒</span>將會降臨一隻強大的 BOSS，擊敗可獲得傳奇經驗星！</p>
+            </div>
+
+            <button id="startBtn" class="w-full bg-gradient-to-r from-red-600 to-orange-500 hover:from-red-500 hover:to-orange-400 text-white font-bold py-4 px-8 rounded-xl shadow-lg shadow-orange-900/30 hover:shadow-orange-500/20 active:scale-95 transition-all text-lg">
+                開始戰鬥 <i class="fa-solid fa-sword ml-2"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- 2. 升級選單 (Level Up Modal) -->
+    <div id="levelUpScreen" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/85 z-20 px-4 hidden">
+        <div class="max-w-3xl w-full text-center">
+            <h2 class="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-yellow-300 mb-1 tracking-wide drop-shadow">
+                <i class="fa-solid fa-angles-up mr-2"></i> 突破境界！
+            </h2>
+            <p class="text-slate-400 mb-6 text-xs">選擇一項能力來強化你的英雄</p>
+            
+            <!-- 升級卡片容器：橫向 Flex 排列，尺寸適中且置中 -->
+            <div id="upgradeCardsContainer" class="flex flex-row flex-wrap justify-center items-stretch gap-4 w-full">
+                <!-- 卡片範本將由 JS 動態生成 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. 遊戲結束畫面 (Game Over Screen) -->
+    <div id="gameOverScreen" class="absolute inset-0 flex flex-col items-center justify-center bg-red-950/90 z-20 px-4 overflow-y-auto hidden">
+        <div class="max-w-md w-full text-center bg-slate-900/80 p-6 my-8 rounded-2xl border border-red-900/50 shadow-2xl backdrop-blur-md">
+            <div class="w-16 h-16 bg-red-600/20 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4 border border-red-500/30">
+                <i class="fa-solid fa-skull-crossbones text-3xl animate-bounce"></i>
+            </div>
+            <h2 class="text-3xl font-extrabold text-red-500 mb-1">你已被黑暗吞噬</h2>
+            <p class="text-slate-400 mb-4 text-xs">但你的靈魂將在下一次戰鬥中更加強大</p>
+            
+            <!-- 戰績面板 -->
+            <div class="grid grid-cols-2 gap-3 mb-4 bg-slate-950/60 p-4 rounded-xl border border-slate-800 text-left">
+                <div>
+                    <span class="text-slate-500 text-[10px] block">存活時間</span>
+                    <span id="endTimer" class="text-white text-base font-bold font-mono">00:00</span>
+                </div>
+                <div>
+                    <span class="text-slate-500 text-[10px] block">擊殺數量</span>
+                    <span id="endKills" class="text-white text-base font-bold">0</span>
+                </div>
+                <div>
+                    <span class="text-slate-500 text-[10px] block">達到等級</span>
+                    <span id="endLevel" class="text-white text-base font-bold text-emerald-400">LV. 1</span>
+                </div>
+                <div>
+                    <span class="text-slate-500 text-[10px] block">搜集寶石</span>
+                    <span id="endGems" class="text-white text-base font-bold text-teal-400">0 個</span>
+                </div>
+            </div>
+
+            <!-- 名稱輸入與記錄區區 -->
+            <div id="leaderboardInputZone" class="mb-5 bg-slate-950/80 p-4 rounded-xl border border-slate-800 text-left">
+                <label class="block text-slate-300 text-xs font-semibold mb-2">
+                    <i class="fa-solid fa-trophy text-amber-400 mr-1"></i> 恭喜留名！請輸入你的名字：
+                </label>
+                <div class="flex gap-2">
+                    <input id="playerNameInput" type="text" maxlength="8" placeholder="無名勇士" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white w-full focus:outline-none focus:border-amber-500">
+                    <button id="submitScoreBtn" class="bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-black px-4 py-1.5 rounded-lg text-xs transition-all active:scale-95 shadow-md shadow-amber-500/10">
+                        送出
+                    </button>
+                </div>
+                <p id="submitStatus" class="text-emerald-400 text-[11px] mt-2 hidden">
+                    <!-- 動態文字狀態 -->
+                </p>
+            </div>
+
+            <button id="restartBtn" class="w-full bg-gradient-to-r from-red-600 to-rose-500 hover:from-red-500 hover:to-rose-400 text-white font-bold py-3.5 px-8 rounded-xl active:scale-95 transition-all text-base shadow-lg shadow-red-950/50">
+                重返戰場 <i class="fa-solid fa-rotate-right ml-2"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- 左下角排行榜 (Leaderboard Panel) -->
+    <div id="leaderboardPanel" class="absolute bottom-4 left-4 bg-slate-900/80 border border-slate-800 p-3.5 rounded-xl shadow-2xl backdrop-blur-md z-10 w-60 text-white pointer-events-none transition-opacity duration-300 opacity-80">
+        <h3 class="text-[11px] font-black text-amber-400 uppercase tracking-widest mb-2 flex items-center gap-1.5">
+            <i class="fa-solid fa-trophy text-amber-500 animate-pulse"></i> 暗夜名人堂 (前三名)
+        </h3>
+        <div id="leaderboardList" class="space-y-1.5 text-xs">
+            <!-- 由 JS 動態繪製與排序 -->
+        </div>
+    </div>
+
+    <!-- 手機虛擬搖桿 DOM -->
+    <div id="joystickZone" class="absolute bottom-12 left-1/2 -translate-x-1/2 w-32 h-32 bg-slate-800/30 border border-slate-700/50 rounded-full flex items-center justify-center z-10 pointer-events-auto select-none touch-none opacity-50 transition-opacity duration-300 active:opacity-100 hidden">
+        <div id="joystickStick" class="w-12 h-12 bg-gradient-to-br from-slate-400 to-slate-600/80 rounded-full border border-slate-300 shadow-lg transform translate-x-0 translate-y-0 transition-transform duration-75"></div>
+    </div>
+
+    <!-- 遊戲邏輯 Javascript -->
+    <script>
+        // ==========================================
+        // ☁️ 已成功綁定您的 Google Apps Script Web App URL
+        // ==========================================
+        const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxA9gSQ8D0ZFGQUlUvFyggFUYuYt_GqrWKkHtF524H7BfkejcS_06Sxil-Ekmfqf9VWOA/exec"; 
+
+        // --- 1. 遊戲核心設定與環境初始化 ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // 畫布大小自適應
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // 遊戲狀態與全域變數
+        let gameState = 'START'; // START, PLAYING, LEVEL_UP, GAME_OVER
+        let gameTime = 0; // 遊戲秒數
+        let totalGemsCollected = 0;
+        let killCount = 0;
+        let lastTime = 0;
+        let screenShake = 0; // 畫面震動強度
+
+        // 排行榜紀錄
+        let leaderboard = [];
+
+        // 輸入控制監聽
+        const keys = {};
+        window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; });
+        window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+        // --- 2. 手機虛擬搖桿邏輯 ---
+        const joystickZone = document.getElementById('joystickZone');
+        const joystickStick = document.getElementById('joystickStick');
+        let isTouchDevice = false;
+        let touchStartPos = { x: 0, y: 0 };
+        let joystickActive = false;
+        let joystickVector = { x: 0, y: 0 }; // [-1, 1] 範圍
+
+        // 偵測是否為觸控設備並顯示搖桿
+        function detectTouch() {
+            isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+            if (isTouchDevice) {
+                joystickZone.classList.remove('hidden');
+            }
+        }
+        detectTouch();
+
+        joystickZone.addEventListener('touchstart', e => {
+            joystickActive = true;
+            const touch = e.touches[0];
+            const rect = joystickZone.getBoundingClientRect();
+            // 以搖桿中心點作為基礎點
+            touchStartPos = {
+                x: rect.left + rect.width / 2,
+                y: rect.top + rect.height / 2
+            };
+        });
+
+        joystickZone.addEventListener('touchmove', e => {
+            if (!joystickActive) return;
+            e.preventDefault();
+            const touch = e.touches[0];
+            const deltaX = touch.clientX - touchStartPos.x;
+            const deltaY = touch.clientY - touchStartPos.y;
+            const dist = Math.hypot(deltaX, deltaY);
+            const maxRadius = 48; // 最大移動半徑
+
+            if (dist === 0) {
+                joystickVector = { x: 0, y: 0 };
+                joystickStick.style.transform = `translate(0px, 0px)`;
+            } else {
+                const angle = Math.atan2(deltaY, deltaX);
+                const appliedDist = Math.min(dist, maxRadius);
+                joystickVector = {
+                    x: Math.cos(angle) * (appliedDist / maxRadius),
+                    y: Math.sin(angle) * (appliedDist / maxRadius)
+                };
+                joystickStick.style.transform = `translate(${Math.cos(angle) * appliedDist}px, ${Math.sin(angle) * appliedDist}px)`;
+            }
+        });
+
+        joystickZone.addEventListener('touchend', () => {
+            joystickActive = false;
+            joystickVector = { x: 0, y: 0 };
+            joystickStick.style.transform = `translate(0px, 0px)`;
+        });
+
+
+        // --- 3. 實體對象類別與定義 (Entity Class) ---
+
+        // 玩家物件定義
+        class Player {
+            constructor() {
+                this.x = 0;
+                this.y = 0;
+                this.radius = 18;
+                this.speed = 220; // 像素/秒
+                this.hp = 100;
+                this.maxHp = 100;
+                this.level = 1;
+                this.xp = 0;
+                this.xpNeeded = 10;
+                this.color = '#38bdf8'; // 天藍色主角
+
+                // 傷害冷卻
+                this.damageCooldown = 0; // 秒
+
+                // 武器狀態紀錄
+                this.weapons = {
+                    wand: { level: 1, cooldown: 0, baseCooldown: 1.0, damage: 15 },
+                    books: { level: 0, count: 0, radius: 80, speed: 2, damage: 10 },
+                    garlic: { level: 0, range: 75, damage: 5, cooldown: 0, baseCooldown: 0.5 }
+                };
+            }
+
+            update(dt) {
+                // 1. 移動控制 (鍵盤優先，搖桿備用)
+                let moveX = 0;
+                let moveY = 0;
+
+                if (keys['w'] || keys['arrowup']) moveY -= 1;
+                if (keys['s'] || keys['arrowdown']) moveY += 1;
+                if (keys['a'] || keys['arrowleft']) moveX -= 1;
+                if (keys['d'] || keys['arrowright']) moveX += 1;
+
+                // 向量正規化以防斜向移動變快
+                if (moveX !== 0 || moveY !== 0) {
+                    const length = Math.hypot(moveX, moveY);
+                    moveX /= length;
+                    moveY /= length;
+                } else if (joystickActive) {
+                    // 若無鍵盤按鍵，使用手把搖桿輸入
+                    moveX = joystickVector.x;
+                    moveY = joystickVector.y;
+                }
+
+                this.x += moveX * this.speed * dt;
+                this.y += moveY * this.speed * dt;
+
+                // 2. 扣血冷卻
+                if (this.damageCooldown > 0) {
+                    this.damageCooldown -= dt;
+                }
+
+                // 3. 自動武器發射冷卻更新
+                // 魔法飛彈
+                if (this.weapons.wand.level > 0) {
+                    this.weapons.wand.cooldown -= dt;
+                    if (this.weapons.wand.cooldown <= 0) {
+                        this.fireWand();
+                    }
+                }
+                // 大蒜光環
+                if (this.weapons.garlic.level > 0) {
+                    this.weapons.garlic.cooldown -= dt;
+                    if (this.weapons.garlic.cooldown <= 0) {
+                        this.triggerGarlic();
+                    }
+                }
+            }
+
+            draw() {
+                // 主角身體
+                ctx.save();
+                ctx.translate(this.x, this.y);
+
+                // 受傷時紅光閃爍效果
+                if (this.damageCooldown > 0 && Math.floor(Date.now() / 100) % 2 === 0) {
+                    ctx.fillStyle = '#ef4444';
+                } else {
+                    ctx.fillStyle = this.color;
+                }
+
+                // 圓形角色
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 亮色高光眼部裝飾
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(6, -4, 4, 0, Math.PI * 2);
+                ctx.arc(-6, -4, 4, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.arc(6, -4, 2, 0, Math.PI * 2);
+                ctx.arc(-6, -4, 2, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 角色邊框
+                ctx.strokeStyle = '#0284c7';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+
+                ctx.restore();
+
+                // 繪製大蒜光環範圍特效
+                if (this.weapons.garlic.level > 0) {
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.weapons.garlic.range, 0, Math.PI * 2);
+                    let grad = ctx.createRadialGradient(this.x, this.y, this.weapons.garlic.range * 0.5, this.x, this.y, this.weapons.garlic.range);
+                    grad.addColorStop(0, 'rgba(163, 230, 53, 0.02)');
+                    grad.addColorStop(0.8, 'rgba(163, 230, 53, 0.12)');
+                    grad.addColorStop(1, 'rgba(163, 230, 53, 0)');
+                    ctx.fillStyle = grad;
+                    ctx.fill();
+                    ctx.strokeStyle = 'rgba(163, 230, 53, 0.2)';
+                    ctx.lineWidth = 1;
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // 繪製守護聖書
+                if (this.weapons.books.level > 0) {
+                    const count = this.weapons.books.count;
+                    const radius = this.weapons.books.radius;
+                    const angleStep = (Math.PI * 2) / count;
+                    const timeAngle = (Date.now() / 1000) * this.weapons.books.speed;
+
+                    for (let i = 0; i < count; i++) {
+                        const angle = timeAngle + i * angleStep;
+                        const bookX = this.x + Math.cos(angle) * radius;
+                        const bookY = this.y + Math.sin(angle) * radius;
+
+                        // 渲染旋轉法術書
+                        ctx.save();
+                        ctx.translate(bookX, bookY);
+                        ctx.rotate(angle + Math.PI / 2);
+                        
+                        // 發光描邊
+                        ctx.shadowBlur = 10;
+                        ctx.shadowColor = '#a855f7';
+                        
+                        ctx.fillStyle = '#c084fc';
+                        ctx.fillRect(-10, -14, 20, 28);
+                        ctx.fillStyle = '#e879f9';
+                        ctx.fillRect(-8, -12, 16, 24);
+
+                        // 裝飾內十字
+                        ctx.fillStyle = '#ffffff';
+                        ctx.fillRect(-2, -8, 4, 16);
+                        ctx.fillRect(-6, -4, 12, 4);
+
+                        ctx.restore();
+                    }
+                }
+            }
+
+            // 發射魔法飛彈
+            fireWand() {
+                this.weapons.wand.cooldown = this.weapons.wand.baseCooldown;
+                // 尋找最近的敵人
+                let closestEnemy = null;
+                let minDist = Infinity;
+
+                for (let enemy of enemies) {
+                    let d = Math.hypot(enemy.x - this.x, enemy.y - this.y);
+                    if (d < minDist) {
+                        minDist = d;
+                        closestEnemy = enemy;
+                    }
+                }
+
+                // 如果有敵人，則朝其方向射擊，若無則朝最後移動方向射擊
+                let angle = 0;
+                if (closestEnemy) {
+                    angle = Math.atan2(closestEnemy.y - this.y, closestEnemy.x - this.x);
+                } else {
+                    angle = Math.random() * Math.PI * 2;
+                }
+
+                // 依據武器等級增加子彈數量與散射
+                const bulletCount = this.weapons.wand.level;
+                for (let i = 0; i < bulletCount; i++) {
+                    const spread = (i - (bulletCount - 1) / 2) * 0.15; // 扇形散射
+                    projectiles.push(new Projectile(
+                        this.x, 
+                        this.y, 
+                        angle + spread, 
+                        this.weapons.wand.damage,
+                        'wand'
+                    ));
+                }
+            }
+
+            // 大蒜光環造成傷害
+            triggerGarlic() {
+                this.weapons.garlic.cooldown = this.weapons.garlic.baseCooldown;
+                const range = this.weapons.garlic.range;
+                const damage = this.weapons.garlic.damage;
+
+                for (let enemy of enemies) {
+                    const dist = Math.hypot(enemy.x - this.x, enemy.y - this.y);
+                    if (dist <= range + enemy.radius) {
+                        enemy.takeDamage(damage);
+                    }
+                }
+            }
+
+            takeDamage(amount) {
+                if (this.damageCooldown <= 0) {
+                    this.hp -= amount;
+                    this.damageCooldown = 0.5; // 受傷無敵幀 0.5 秒
+                    screenShake = 10; // 觸發畫面震動
+                    updateHUD();
+
+                    if (this.hp <= 0) {
+                        this.hp = 0;
+                        endGame();
+                    }
+                }
+            }
+
+            gainXP(amount) {
+                this.xp += amount;
+                totalGemsCollected++;
+                if (this.xp >= this.xpNeeded) {
+                    this.xp -= this.xpNeeded;
+                    this.level++;
+                    this.xpNeeded = Math.floor(this.xpNeeded * 1.4) + 5; // 指數級提升難度
+                    triggerLevelUp();
+                }
+                updateHUD();
+            }
+        }
+
+        // 飛行道具（子彈）類別
+        class Projectile {
+            constructor(x, y, angle, damage, type) {
+                this.x = x;
+                this.y = y;
+                this.angle = angle;
+                this.damage = damage;
+                this.type = type;
+                this.speed = 350;
+                this.radius = 6;
+                this.life = 2.5; // 生存時間（秒）
+            }
+
+            update(dt) {
+                this.x += Math.cos(this.angle) * this.speed * dt;
+                this.y += Math.sin(this.angle) * this.speed * dt;
+                this.life -= dt;
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.shadowBlur = 8;
+                ctx.shadowColor = '#67e8f9';
+                ctx.fillStyle = '#22d3ee'; // 水藍色亮光
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        // 敵人（怪物）類別
+        class Enemy {
+            constructor(x, y, type) {
+                this.x = x;
+                this.y = y;
+                this.type = type;
+
+                // 根據不同怪物類型設定屬性
+                if (type === 'bat') {
+                    // 基礎蝙蝠
+                    this.radius = 12;
+                    this.speed = 100;
+                    this.hp = 15;
+                    this.maxHp = 15;
+                    this.damage = 10;
+                    this.color = '#a855f7'; // 紫色蝙蝠
+                    this.xpValue = 1;
+                } else if (type === 'ghost') {
+                    // 快速幽靈
+                    this.radius = 10;
+                    this.speed = 150;
+                    this.hp = 10;
+                    this.maxHp = 10;
+                    this.damage = 5;
+                    this.color = '#38bdf8'; // 淡藍色幽靈
+                    this.xpValue = 1;
+                } else if (type === 'orc') {
+                    // 巨型巨魔
+                    this.radius = 22;
+                    this.speed = 60;
+                    this.hp = 60;
+                    this.maxHp = 60;
+                    this.damage = 20;
+                    this.color = '#ef4444'; // 紅色獸人
+                    this.xpValue = 5;
+                } else if (type === 'boss') {
+                    // 【全新首領】每 20 秒誕生一隻，生命力隨時間倍增
+                    this.radius = 35;
+                    this.speed = 55;
+                    const scaleFactor = Math.max(1, Math.floor(gameTime / 20));
+                    this.hp = 150 + scaleFactor * 50; 
+                    this.maxHp = this.hp;
+                    this.damage = 30;
+                    this.color = '#db2777'; // 亮粉色魔王
+                    this.xpValue = 15; // 掉落傳奇星形巨型寶石
+                }
+
+                this.knockbackX = 0;
+                this.knockbackY = 0;
+            }
+
+            update(dt, player) {
+                // 朝著玩家移動
+                const angle = Math.atan2(player.y - this.y, player.x - this.x);
+                let moveX = Math.cos(angle) * this.speed;
+                let moveY = Math.sin(angle) * this.speed;
+
+                // 擊退力衰減
+                this.knockbackX *= 0.1;
+                this.knockbackY *= 0.1;
+
+                this.x += (moveX + this.knockbackX) * dt;
+                this.y += (moveY + this.knockbackY) * dt;
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+
+                // 首領專屬發光光環
+                if (this.type === 'boss') {
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.arc(0, 0, this.radius + 8, 0, Math.PI * 2);
+                    ctx.strokeStyle = 'rgba(219, 39, 119, 0.4)';
+                    ctx.lineWidth = 4;
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // 怪物身軀
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 怪物眼睛
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(-4, -2, 3, 0, Math.PI * 2);
+                ctx.arc(4, -2, 3, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#000000';
+                ctx.beginPath();
+                ctx.arc(-4, -2, 1, 0, Math.PI * 2);
+                ctx.arc(4, -2, 1, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 首領專屬黃金皇冠裝飾
+                if (this.type === 'boss') {
+                    ctx.fillStyle = '#eab308'; // 亮黃金
+                    ctx.beginPath();
+                    ctx.moveTo(-15, -this.radius - 2);
+                    ctx.lineTo(-20, -this.radius - 14);
+                    ctx.lineTo(-8, -this.radius - 6);
+                    ctx.lineTo(0, -this.radius - 18);
+                    ctx.lineTo(8, -this.radius - 6);
+                    ctx.lineTo(20, -this.radius - 14);
+                    ctx.lineTo(15, -this.radius - 2);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                // 血條外框與內襯
+                if (this.hp < this.maxHp) {
+                    const isBoss = this.type === 'boss';
+                    ctx.fillStyle = '#374151';
+                    ctx.fillRect(-this.radius, -this.radius - (isBoss ? 14 : 8), this.radius * 2, isBoss ? 6 : 4);
+                    ctx.fillStyle = isBoss ? '#db2777' : '#ef4444';
+                    ctx.fillRect(-this.radius, -this.radius - (isBoss ? 14 : 8), (this.radius * 2) * (this.hp / this.maxHp), isBoss ? 6 : 4);
+                }
+
+                ctx.restore();
+            }
+
+            takeDamage(amount) {
+                this.hp -= amount;
+                
+                // 產生受傷飄浮傷害數字
+                floatingTexts.push(new FloatingText(this.x, this.y - 10, amount.toString(), '#f87171'));
+
+                // 產生擊退效果 (BOSS 擁有低擊退霸體)
+                const isBoss = this.type === 'boss';
+                const knockbackForce = isBoss ? 60 : 350;
+                const angle = Math.atan2(this.y - player.y, this.x - player.x);
+                this.knockbackX = Math.cos(angle) * knockbackForce;
+                this.knockbackY = Math.sin(angle) * knockbackForce;
+
+                if (this.hp <= 0) {
+                    this.die();
+                }
+            }
+
+            die() {
+                // 產生死亡爆炸微粒
+                const particleCount = this.type === 'boss' ? 24 : 8;
+                for (let i = 0; i < particleCount; i++) {
+                    particles.push(new Particle(this.x, this.y, this.color));
+                }
+
+                // 掉落對應價值的經驗寶石
+                gems.push(new Gem(this.x, this.y, this.xpValue));
+
+                // 從怪物陣列中移除
+                const index = enemies.indexOf(this);
+                if (index > -1) {
+                    enemies.splice(index, 1);
+                }
+                killCount++;
+                updateHUD();
+            }
+        }
+
+        // 掉落的經驗寶石類別
+        class Gem {
+            constructor(x, y, xpValue) {
+                this.x = x;
+                this.y = y;
+                this.xpValue = xpValue;
+                this.radius = xpValue >= 15 ? 12 : (xpValue >= 5 ? 7 : 4);
+                // 普通寶石為綠色、大寶石為金黃色、首領傳奇寶石為桃紅色
+                this.color = xpValue >= 15 ? '#ec4899' : (xpValue >= 5 ? '#fbbf24' : '#34d399');
+                this.magnetSpeed = 0; // 磁鐵吸引初速度
+            }
+
+            update(dt, player) {
+                const dist = Math.hypot(player.x - this.x, player.y - this.y);
+                // 首領星形寶石具有更大的吸引範圍 (240 像素)
+                const magnetRange = this.xpValue >= 15 ? 240 : 140;
+
+                if (dist < magnetRange) {
+                    // 朝向玩家加速移動
+                    const angle = Math.atan2(player.y - this.y, player.x - this.x);
+                    const acceleration = this.xpValue >= 15 ? 750 : 500;
+                    this.magnetSpeed += acceleration * dt;
+                    this.x += Math.cos(angle) * this.magnetSpeed * dt;
+                    this.y += Math.sin(angle) * this.magnetSpeed * dt;
+                }
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.shadowBlur = this.xpValue >= 15 ? 15 : 6;
+                ctx.shadowColor = this.color;
+                ctx.fillStyle = this.color;
+
+                if (this.xpValue >= 15) {
+                    // 繪製閃耀星形 (首領經驗石)
+                    ctx.beginPath();
+                    for (let i = 0; i < 8; i++) {
+                        const angle = (i * Math.PI) / 4;
+                        const r = i % 2 === 0 ? this.radius : this.radius / 2;
+                        ctx.lineTo(Math.cos(angle) * r, Math.sin(angle) * r);
+                    }
+                    ctx.closePath();
+                    ctx.fill();
+                } else {
+                    // 繪製鑽石形狀經驗石
+                    ctx.beginPath();
+                    ctx.moveTo(0, -this.radius);
+                    ctx.lineTo(this.radius, 0);
+                    ctx.lineTo(0, this.radius);
+                    ctx.lineTo(-this.radius, 0);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                ctx.restore();
+            }
+        }
+
+        // 粒子特效類別
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                const angle = Math.random() * Math.PI * 2;
+                const speed = Math.random() * 80 + 40;
+                this.vx = Math.cos(angle) * speed;
+                this.vy = Math.sin(angle) * speed;
+                this.radius = Math.random() * 3 + 1;
+                this.life = 0.5; // 秒
+                this.alpha = 1;
+            }
+
+            update(dt) {
+                this.x += this.vx * dt;
+                this.y += this.vy * dt;
+                this.life -= dt;
+                this.alpha = Math.max(0, this.life / 0.5);
+            }
+
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = this.alpha;
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        // 飄浮傷害文字類別
+        class FloatingText {
+            constructor(x, y, text, color) {
+                this.x = x;
+                this.y = y;
+                this.text = text;
+                this.color = color;
+                this.vy = -50; // 向上飄移速度
+                this.life = 0.6; // 秒
+                this.alpha = 1;
+            }
+
+            update(dt) {
+                this.y += this.vy * dt;
+                this.life -= dt;
+                this.alpha = Math.max(0, this.life / 0.6);
+            }
+
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = this.alpha;
+                ctx.fillStyle = this.color;
+                ctx.font = 'bold 16px sans-serif';
+                ctx.shadowBlur = 4;
+                ctx.shadowColor = '#000000';
+                ctx.fillText(this.text, this.x - ctx.measureText(this.text).width / 2, this.y);
+                ctx.restore();
+            }
+        }
+
+
+        // --- 4. 遊戲核心系統管理器與實體容器 ---
+
+        let player = new Player();
+        let enemies = [];
+        let projectiles = [];
+        let gems = [];
+        let particles = [];
+        let floatingTexts = [];
+
+        // 敵人生產時間計時器
+        let enemySpawnCooldown = 0;
+        let baseSpawnRate = 1.2; // 每 1.2 秒生成一隻
+
+        // 畫面相機物件定義（用來實現視野中心化）
+        const camera = {
+            x: 0,
+            y: 0
+        };
+
+        // 重置所有遊戲資料以重新開始
+        function initGame() {
+            player = new Player();
+            enemies = [];
+            projectiles = [];
+            gems = [];
+            particles = [];
+            floatingTexts = [];
+            gameTime = 0;
+            totalGemsCollected = 0;
+            killCount = 0;
+            lastTime = performance.now();
+            enemySpawnCooldown = 0;
+            screenShake = 0;
+
+            // 確保隱藏 Boss 警示
+            document.getElementById('bossWarning').classList.add('hidden');
+            document.getElementById('bossWarning').classList.remove('flex');
+
+            // 調整左下角排行榜在戰鬥時的半透明程度，降低干擾
+            document.getElementById('leaderboardPanel').style.opacity = '0.3';
+
+            // 重設結束畫面的分數輸入框狀態
+            document.getElementById('playerNameInput').value = '';
+            document.getElementById('playerNameInput').disabled = false;
+            document.getElementById('submitScoreBtn').disabled = false;
+            document.getElementById('submitScoreBtn').classList.remove('opacity-50', 'cursor-not-allowed');
+            
+            const submitStatus = document.getElementById('submitStatus');
+            submitStatus.classList.add('hidden');
+            submitStatus.innerText = '';
+
+            updateHUD();
+            document.getElementById('hud').classList.remove('hidden');
+            
+            // 下載最新的雲端排行榜
+            fetchLeaderboard();
+        }
+
+
+        // --- 5. 首領生成警告提示 ---
+        function showBossWarning() {
+            const warning = document.getElementById('bossWarning');
+            warning.classList.remove('hidden');
+            warning.classList.add('flex');
+            
+            // 首領登場時發動強烈畫面震動
+            screenShake = 18;
+
+            setTimeout(() => {
+                warning.classList.add('hidden');
+                warning.classList.remove('flex');
+            }, 3000); // 3 秒後自動消退
+        }
+
+        // 執行生成單一首領
+        function spawnBoss() {
+            const angle = Math.random() * Math.PI * 2;
+            const spawnDistance = Math.max(canvas.width, canvas.height) / 1.3;
+            const spawnX = player.x + Math.cos(angle) * spawnDistance;
+            const spawnY = player.y + Math.sin(angle) * spawnDistance;
+
+            enemies.push(new Enemy(spawnX, spawnY, 'boss'));
+            showBossWarning();
+        }
+
+
+        // --- 6. 敵人生成波次與難度演算法 ---
+
+        function spawnEnemies(dt) {
+            // 判斷每 20 秒時鐘跨越瞬間生成 BOSS
+            const prevInterval = Math.floor((gameTime - dt) / 20);
+            const currInterval = Math.floor(gameTime / 20);
+            if (currInterval > prevInterval && currInterval > 0) {
+                spawnBoss();
+            }
+
+            enemySpawnCooldown -= dt;
+            if (enemySpawnCooldown <= 0) {
+                // 難度隨時間縮短產怪時間與提升數量
+                const currentMinutes = Math.floor(gameTime / 60);
+                const currentSpawnRate = Math.max(0.2, baseSpawnRate - currentMinutes * 0.15);
+                enemySpawnCooldown = currentSpawnRate;
+
+                // 同步增加每波怪生成的隻數
+                const spawnCount = Math.min(10, 1 + Math.floor(gameTime / 45));
+
+                for (let i = 0; i < spawnCount; i++) {
+                    // 在畫面外的環形區域隨機生成敵人
+                    const angle = Math.random() * Math.PI * 2;
+                    const spawnDistance = Math.max(canvas.width, canvas.height) / 1.5;
+                    const spawnX = player.x + Math.cos(angle) * spawnDistance;
+                    const spawnY = player.y + Math.sin(angle) * spawnDistance;
+
+                    // 依據時間機率出現更強大的敵人
+                    let type = 'bat';
+                    const rand = Math.random() * 100;
+
+                    if (gameTime > 180 && rand < 20) {
+                        type = 'orc'; // 三分鐘後出現巨魔巨獸
+                    } else if (gameTime > 60 && rand < 40) {
+                        type = 'ghost'; // 一分鐘後高機率出現快速幽靈
+                    } else if (gameTime > 300) {
+                        type = rand < 30 ? 'orc' : (rand < 60 ? 'ghost' : 'bat');
+                    }
+
+                    enemies.push(new Enemy(spawnX, spawnY, type));
+                }
+            }
+        }
+
+
+        // --- 7. 物理碰撞檢測邏輯 (AABB 與 圓形) ---
+
+        function checkCollisions() {
+            // 1. 聖書與怪物的碰撞
+            if (player.weapons.books.level > 0) {
+                const count = player.weapons.books.count;
+                const radius = player.weapons.books.radius;
+                const angleStep = (Math.PI * 2) / count;
+                const timeAngle = (Date.now() / 1000) * player.weapons.books.speed;
+
+                for (let i = 0; i < count; i++) {
+                    const angle = timeAngle + i * angleStep;
+                    const bookX = player.x + Math.cos(angle) * radius;
+                    const bookY = player.y + Math.sin(angle) * radius;
+                    const bookHitboxRadius = 14;
+
+                    for (let enemy of enemies) {
+                        const dist = Math.hypot(enemy.x - bookX, enemy.y - bookY);
+                        if (dist < enemy.radius + bookHitboxRadius) {
+                            enemy.takeDamage(player.weapons.books.damage);
+                        }
+                    }
+                }
+            }
+
+            // 2. 飛彈與怪物的碰撞
+            for (let i = projectiles.length - 1; i >= 0; i--) {
+                const p = projectiles[i];
+                let hit = false;
+
+                for (let enemy of enemies) {
+                    const dist = Math.hypot(enemy.x - p.x, enemy.y - p.y);
+                    if (dist < enemy.radius + p.radius) {
+                        enemy.takeDamage(p.damage);
+                        hit = true;
+                        break;
+                    }
+                }
+
+                if (hit) {
+                    projectiles.splice(i, 1);
+                }
+            }
+
+            // 3. 怪物與玩家的碰撞
+            for (let enemy of enemies) {
+                const dist = Math.hypot(player.x - enemy.x, player.y - enemy.y);
+                if (dist < player.radius + enemy.radius) {
+                    player.takeDamage(enemy.damage);
+                }
+            }
+
+            // 4. 經驗石與玩家的碰撞
+            for (let i = gems.length - 1; i >= 0; i--) {
+                const gem = gems[i];
+                const dist = Math.hypot(player.x - gem.x, player.y - gem.y);
+                if (dist < player.radius + gem.radius) {
+                    player.gainXP(gem.xpValue);
+                    gems.splice(i, 1);
+                }
+            }
+        }
+
+
+        // --- 8. UI 更新與資料渲染 ---
+
+        // 更新生命值、經驗值和擊殺數量等
+        function updateHUD() {
+            // 更新經驗條與等級
+            const xpPercent = (player.xp / player.xpNeeded) * 100;
+            document.getElementById('xpBar').style.width = `${xpPercent}%`;
+            document.getElementById('levelVal').innerText = player.level;
+            
+            // 更新血量條
+            const hpPercent = (player.hp / player.maxHp) * 100;
+            document.getElementById('hpBar').style.width = `${hpPercent}%`;
+
+            // 更新擊殺數
+            document.getElementById('killVal').innerText = killCount;
+        }
+
+        // 更新戰鬥時長計時器
+        function updateTimer() {
+            const minutes = Math.floor(gameTime / 60);
+            const seconds = Math.floor(gameTime % 60);
+            const pad = num => num.toString().padStart(2, '0');
+            document.getElementById('timerVal').innerText = `${pad(minutes)}:${pad(seconds)}`;
+        }
+
+        // 讀取雲端/本地排行榜數據
+        async function fetchLeaderboard() {
+            if (!GAS_WEB_APP_URL) {
+                // 如果無設定 URL，改由本地 localStorage 讀取
+                leaderboard = JSON.parse(localStorage.getItem('night_surv_leaderboard')) || [];
+                updateLeaderboardUI();
+                return;
+            }
+
+            try {
+                const response = await fetch(GAS_WEB_APP_URL);
+                if (response.ok) {
+                    leaderboard = await response.json();
+                    updateLeaderboardUI();
+                } else {
+                    throw new Error("HTTP 響應不成功");
+                }
+            } catch (err) {
+                console.warn("無法取得雲端排行榜，自動降級讀取本地快取", err);
+                leaderboard = JSON.parse(localStorage.getItem('night_surv_leaderboard')) || [];
+                updateLeaderboardUI();
+            }
+        }
+
+        // 重新排序並刷新「暗夜名人堂」排行榜 UI 列表
+        function updateLeaderboardUI() {
+            const listContainer = document.getElementById('leaderboardList');
+            listContainer.innerHTML = '';
+
+            // 如果沒有人輸入過，顯示純淨的空白提示
+            if (leaderboard.length === 0) {
+                listContainer.innerHTML = `
+                    <div class="text-slate-500 text-[11px] text-center py-4 flex flex-col items-center justify-center gap-1">
+                        <i class="fa-solid fa-ghost text-sm opacity-40 animate-pulse"></i>
+                        <span>尚無勇士上榜，等候你的挑戰！</span>
+                    </div>
+                `;
+                return;
+            }
+
+            // 確保本地排序（若雲端回傳已排序則不變）
+            leaderboard.sort((a, b) => {
+                if (b.survivalTime !== a.survivalTime) {
+                    return b.survivalTime - a.survivalTime;
+                }
+                return b.kills - a.kills;
+            });
+
+            // 取前三名顯示
+            const topThree = leaderboard.slice(0, 3);
+            const medals = [
+                '<i class="fa-solid fa-medal text-yellow-400"></i>',
+                '<i class="fa-solid fa-medal text-slate-300"></i>',
+                '<i class="fa-solid fa-medal text-amber-600"></i>'
+            ];
+
+            topThree.forEach((record, index) => {
+                const m = Math.floor(record.survivalTime / 60);
+                const s = Math.floor(record.survivalTime % 60);
+                const timeStr = `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+
+                const row = document.createElement('div');
+                row.className = "flex items-center justify-between py-1 border-b border-slate-800/40 last:border-0";
+                row.innerHTML = `
+                    <div class="flex items-center gap-1.5 truncate max-w-[110px]">
+                        <span class="w-4 text-center font-bold text-slate-500">${medals[index] || (index + 1)}</span>
+                        <span class="font-bold text-slate-200 truncate">${record.name}</span>
+                    </div>
+                    <div class="text-[10px] text-slate-400 font-mono flex gap-1">
+                        <span class="text-amber-400/90">${timeStr}</span>
+                        <span class="text-slate-700">|</span>
+                        <span class="text-rose-400">${record.kills}殺</span>
+                    </div>
+                `;
+                listContainer.appendChild(row);
+            });
+        }
+
+        // 初始化時下載一次排行榜數據
+        fetchLeaderboard();
+
+
+        // --- 9. 升級機制與技能庫配置 (Level Up) ---
+
+        // 所有可用的升級庫選項
+        const upgradePool = [
+            {
+                id: 'wand_upgrade',
+                title: '魔法飛彈升級',
+                desc: '增加一顆自動發射的追蹤飛彈，射速極快！',
+                icon: 'fa-magic text-cyan-400',
+                action: () => {
+                    player.weapons.wand.level++;
+                }
+            },
+            {
+                id: 'garlic_unlock',
+                title: '解鎖/升級 大蒜光環',
+                desc: '在身邊生成持續對周圍怪物造成範圍傷害的生命結界。',
+                icon: 'fa-seedling text-lime-400',
+                action: () => {
+                    if (player.weapons.garlic.level === 0) {
+                        player.weapons.garlic.level = 1;
+                    } else {
+                        player.weapons.garlic.level++;
+                        player.weapons.garlic.range += 15;
+                        player.weapons.garlic.damage += 3;
+                    }
+                }
+            },
+            {
+                id: 'books_unlock',
+                title: '解鎖/升級 守護聖書',
+                desc: '召喚環繞在玩家身邊旋轉的高速魔法書，擊退意圖接近的魔物。',
+                icon: 'fa-book-skull text-purple-400',
+                action: () => {
+                    if (player.weapons.books.level === 0) {
+                        player.weapons.books.level = 1;
+                        player.weapons.books.count = 2;
+                    } else {
+                        player.weapons.books.level++;
+                        player.weapons.books.count += 1;
+                        player.weapons.books.damage += 4;
+                    }
+                }
+            },
+            {
+                id: 'speed_up',
+                title: '風行步法',
+                desc: '提升移動速度 15%，增加走位容錯率。',
+                icon: 'fa-person-running text-amber-400',
+                action: () => {
+                    player.speed *= 1.15;
+                }
+            },
+            {
+                id: 'max_hp_up',
+                title: '巨龍生命體魄',
+                desc: '增加最大生命上限 20 點，並瞬間恢復 35 點血量。',
+                icon: 'fa-heart text-rose-500',
+                action: () => {
+                    player.maxHp += 20;
+                    player.hp = Math.min(player.maxHp, player.hp + 35);
+                    updateHUD();
+                }
+            },
+            {
+                id: 'might_up',
+                title: '夜色殺戮怒意',
+                desc: '全部武器傷害提升 20%，粉碎敵人！',
+                icon: 'fa-fire text-orange-500',
+                action: () => {
+                    player.weapons.wand.damage = Math.floor(player.weapons.wand.damage * 1.2);
+                    player.weapons.garlic.damage = Math.floor(player.weapons.garlic.damage * 1.2);
+                    player.weapons.books.damage = Math.floor(player.weapons.books.damage * 1.2);
+                }
+            }
+        ];
+
+        function triggerLevelUp() {
+            gameState = 'LEVEL_UP';
+            document.getElementById('levelUpScreen').classList.remove('hidden');
+
+            // 隨機抽選 3 個不同的升級選項
+            const shuffled = [...upgradePool].sort(() => 0.5 - Math.random());
+            const selected = shuffled.slice(0, 3);
+
+            const container = document.getElementById('upgradeCardsContainer');
+            container.innerHTML = '';
+
+            selected.forEach(opt => {
+                const card = document.createElement('div');
+                card.className = 'bg-slate-900 border border-slate-800 hover:border-amber-500 hover:bg-slate-800/80 p-4 rounded-xl cursor-pointer text-center flex flex-col items-center justify-between transition-all duration-200 transform hover:-translate-y-1 active:scale-95 shadow-lg group w-full sm:w-48 max-w-[200px] min-h-[220px]';
+                
+                card.innerHTML = `
+                    <div class="w-12 h-12 rounded-full bg-slate-950 flex items-center justify-center mb-3 border border-slate-800 group-hover:border-amber-500/50 transition-colors">
+                        <i class="fa-solid ${opt.icon} text-lg"></i>
+                    </div>
+                    <h3 class="text-white font-bold text-sm mb-1 tracking-wide group-hover:text-amber-400 transition-colors truncate w-full">${opt.title}</h3>
+                    <p class="text-slate-400 text-[11px] leading-relaxed mb-4 flex-grow overflow-y-auto max-h-[60px]">${opt.desc}</p>
+                    <button class="w-full py-1.5 bg-slate-950 text-slate-300 font-bold rounded-lg border border-slate-800 group-hover:bg-amber-500 group-hover:text-slate-950 group-hover:border-transparent transition-all duration-200 text-xs">
+                        選擇天賦
+                    </button>
+                `;
+
+                // 點擊事件執行該選項對應動作，並恢復遊戲狀態
+                card.addEventListener('click', () => {
+                    opt.action();
+                    closeLevelUp();
+                });
+
+                container.appendChild(card);
+            });
+        }
+
+        function closeLevelUp() {
+            document.getElementById('levelUpScreen').classList.add('hidden');
+            gameState = 'PLAYING';
+            lastTime = performance.now(); // 重置時間差防止跳幀
+        }
+
+
+        // --- 10. 遊戲主循環與核心渲染 (Game Loop) ---
+
+        function gameLoop(time) {
+            if (gameState === 'PLAYING') {
+                const dt = Math.min(0.1, (time - lastTime) / 1000); // 限制單幀最高時差防斷層
+                lastTime = time;
+
+                // 1. 物理與環境更新
+                gameTime += dt;
+                updateTimer();
+
+                player.update(dt);
+                spawnEnemies(dt);
+
+                // 更新飛行道具
+                for (let i = projectiles.length - 1; i >= 0; i--) {
+                    const p = projectiles[i];
+                    p.update(dt);
+                    if (p.life <= 0) {
+                        projectiles.splice(i, 1);
+                    }
+                }
+
+                // 更新怪物
+                for (let enemy of enemies) {
+                    enemy.update(dt, player);
+                }
+
+                // 更新經驗石
+                for (let gem of gems) {
+                    gem.update(dt, player);
+                }
+
+                // 更新微粒與浮動數字
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const p = particles[i];
+                    p.update(dt);
+                    if (p.life <= 0) {
+                        particles.splice(i, 1);
+                    }
+                }
+                for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                    const ft = floatingTexts[i];
+                    ft.update(dt);
+                    if (ft.life <= 0) {
+                        floatingTexts.splice(i, 1);
+                    }
+                }
+
+                // 碰撞處理
+                checkCollisions();
+
+                // 畫面震動衰減
+                if (screenShake > 0) {
+                    screenShake *= 0.9;
+                    if (screenShake < 0.1) screenShake = 0;
+                }
+
+                // 2. 攝影機位置計算（置中追蹤玩家）
+                camera.x = player.x - canvas.width / 2;
+                camera.y = player.y - canvas.height / 2;
+
+                // 3. 繪圖渲染步驟
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                ctx.save();
+                // 應用傷害震動
+                if (screenShake > 0) {
+                    const dx = (Math.random() - 0.5) * screenShake;
+                    const dy = (Math.random() - 0.5) * screenShake;
+                    ctx.translate(dx, dy);
+                }
+                // 套用相機位移，所有世界坐標轉化為螢幕坐標
+                ctx.translate(-camera.x, -camera.y);
+
+                // 繪製地圖網格背景
+                const gridSize = 100;
+                const startX = Math.floor(camera.x / gridSize) * gridSize;
+                const endX = startX + canvas.width + gridSize;
+                const startY = Math.floor(camera.y / gridSize) * gridSize;
+                const endY = startY + canvas.height + gridSize;
+
+                ctx.strokeStyle = '#1e293b';
+                ctx.lineWidth = 1;
+                for (let x = startX; x <= endX; x += gridSize) {
+                    ctx.beginPath();
+                    ctx.moveTo(x, startY);
+                    ctx.lineTo(x, endY);
+                    ctx.stroke();
+                }
+                for (let y = startY; y <= endY; y += gridSize) {
+                    ctx.beginPath();
+                    ctx.moveTo(startX, y);
+                    ctx.lineTo(endX, y);
+                    ctx.stroke();
+                }
+
+                // 渲染各實體
+                for (let gem of gems) gem.draw();
+                for (let p of projectiles) p.draw();
+                for (let enemy of enemies) enemy.draw();
+                player.draw();
+                for (let p of particles) p.draw();
+                for (let ft of floatingTexts) ft.draw();
+
+                ctx.restore();
+            } else {
+                // 如果暫停或非遊玩狀態，僅記錄時間差，不推動遊戲進度
+                lastTime = time;
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+
+        // --- 11. 遊戲結束與介面切換 (Game Events) ---
+
+        function endGame() {
+            gameState = 'GAME_OVER';
+            document.getElementById('hud').classList.add('hidden');
+            document.getElementById('gameOverScreen').classList.remove('hidden');
+
+            // 恢復左下角排行榜的高亮不透明度
+            document.getElementById('leaderboardPanel').style.opacity = '0.9';
+
+            // 結算數據
+            const minutes = Math.floor(gameTime / 60);
+            const seconds = Math.floor(gameTime % 60);
+            const pad = num => num.toString().padStart(2, '0');
+
+            document.getElementById('endTimer').innerText = `${pad(minutes)}:${pad(seconds)}`;
+            document.getElementById('endKills').innerText = killCount;
+            document.getElementById('endLevel').innerText = `LV. ${player.level}`;
+            document.getElementById('endGems').innerText = `${totalGemsCollected} 個`;
+        }
+
+        // 處理玩家提交成績
+        document.getElementById('submitScoreBtn').addEventListener('click', async () => {
+            const nameInput = document.getElementById('playerNameInput');
+            const playerName = nameInput.value.trim() || '無名勇士';
+
+            const newRecord = {
+                name: playerName,
+                survivalTime: Math.floor(gameTime),
+                kills: killCount
+            };
+
+            // 本地優先備份存一份
+            let localLboard = JSON.parse(localStorage.getItem('night_surv_leaderboard')) || [];
+            localLboard.push(newRecord);
+            localStorage.setItem('night_surv_leaderboard', JSON.stringify(localLboard));
+
+            const submitStatus = document.getElementById('submitStatus');
+            submitStatus.innerHTML = '<i class="fa-solid fa-spinner animate-spin mr-1"></i> 正在上傳至雲端試算表...';
+            submitStatus.className = 'text-amber-400 text-[11px] mt-2 block';
+
+            // 鎖定 UI 避免重複點擊
+            nameInput.disabled = true;
+            document.getElementById('submitScoreBtn').disabled = true;
+            document.getElementById('submitScoreBtn').classList.add('opacity-50', 'cursor-not-allowed');
+
+            if (GAS_WEB_APP_URL) {
+                try {
+                    // 重要: 採用 text/plain 避免觸發 OPTIONS Preflight 跨域預檢失敗
+                    const response = await fetch(GAS_WEB_APP_URL, {
+                        method: 'POST',
+                        mode: 'cors',
+                        headers: {
+                            'Content-Type': 'text/plain;charset=utf-8'
+                        },
+                        body: JSON.stringify(newRecord)
+                    });
+                    
+                    const result = await response.json();
+                    if (result.status === "success") {
+                        submitStatus.innerHTML = '<i class="fa-solid fa-circle-check mr-1"></i> 雲端試算表同步成功！';
+                        submitStatus.className = 'text-emerald-400 text-[11px] mt-2 block';
+                        // 即時載入雲端最新排行
+                        await fetchLeaderboard();
+                    } else {
+                        throw new Error(result.message || "伺服器返回錯誤");
+                    }
+                } catch (err) {
+                    console.error("雲端寫入失敗，但已記錄至本地：", err);
+                    submitStatus.innerHTML = '<i class="fa-solid fa-triangle-exclamation mr-1"></i> 雲端連線失敗，數據已安全暫存至本地！';
+                    submitStatus.className = 'text-rose-400 text-[11px] mt-2 block';
+                    // 退回本地刷新
+                    leaderboard = localLboard;
+                    updateLeaderboardUI();
+                }
+            } else {
+                // 如果沒有設定 GAS 網址，純本地運作
+                submitStatus.innerHTML = '<i class="fa-solid fa-circle-check mr-1"></i> 成績已記錄在本地瀏覽器中！';
+                submitStatus.className = 'text-emerald-400 text-[11px] mt-2 block';
+                leaderboard = localLboard;
+                updateLeaderboardUI();
+            }
+        });
+
+        // 綁定 UI 按鈕監聽器
+        document.getElementById('startBtn').addEventListener('click', () => {
+            document.getElementById('startScreen').classList.add('hidden');
+            initGame();
+            gameState = 'PLAYING';
+            requestAnimationFrame(gameLoop);
+        });
+
+        document.getElementById('restartBtn').addEventListener('click', () => {
+            document.getElementById('gameOverScreen').classList.add('hidden');
+            initGame();
+            gameState = 'PLAYING';
+        });
+    </script>
+</body>
+</html>
